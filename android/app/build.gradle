@@ -1,0 +1,53 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+def appVersion = project.findProperty("appVersion") ?: "0.0.0-dev"
+def versionCodeNum = (project.findProperty("versionCodeNum") ?: "1").toString().toInteger()
+def githubRepo = project.findProperty("githubRepo") ?: ""
+def ksPath = System.getenv("KEYSTORE_PATH")
+
+android {
+    namespace 'fr.lotostats.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "fr.lotostats.app"
+        minSdk 26
+        targetSdk 34
+        versionCode versionCodeNum
+        versionName appVersion
+        buildConfigField "String", "REPO", "\"${githubRepo}\""
+    }
+
+    buildFeatures { buildConfig true }
+
+    signingConfigs {
+        release {
+            if (ksPath) {
+                storeFile file(ksPath)
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias "lotostats"
+                keyPassword System.getenv("KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig ksPath ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+}

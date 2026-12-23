@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """LotoStats - interface type application FDJ, tirage statistique par date, mises a jour des tirages
 et du logiciel (GitHub Releases). Le Loto est un jeu de hasard : aucune analyse ne predit les tirages."""
-import calendar, csv, json, os, queue, sys, threading, random, tkinter as tk
+import calendar, csv, json, logging, os, queue, sys, threading, random, tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from collections import Counter
 from datetime import datetime, date
@@ -16,6 +16,9 @@ def resource_path(name):
 # Donnees utilisateur dans %APPDATA% : "C:\Program Files" n'est pas inscriptible sans droits admin
 APP_DIR=os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"),"LotoStats")
 os.makedirs(APP_DIR,exist_ok=True)
+LOG_FILE=os.path.join(APP_DIR,"lotostats.log")
+logging.basicConfig(filename=LOG_FILE,level=logging.INFO,format="%(asctime)s %(levelname)s %(message)s",encoding="utf-8")
+logging.info("Demarrage LotoStats %s (depot=%s)",version.__version__,version.REPO)
 USER_FILE=os.path.join(APP_DIR,"donnees_loto_utilisateur.json")
 SET_FILE=os.path.join(APP_DIR,"reglages_loto.json")
 JEUX=["Loto","Super Loto","Grand Loto","Grand Loto de Noel"]
@@ -113,6 +116,7 @@ class App(tk.Tk):
         threading.Thread(target=work,daemon=True).start()
     def apply_update(self,rows,errs):
         self.busy=False; self.last_errs=errs
+        for e in errs: logging.warning("Tirages : %s",e)
         if rows:
             self.data,added=fu.merge(self.data,rows)
             if added: self.user,_=fu.merge(self.user,added); save_user(self.user)
@@ -152,6 +156,7 @@ class App(tk.Tk):
         threading.Thread(target=work,daemon=True).start()
     def on_app_check(self,info,manual,err):
         if err:
+            logging.error("Verification logiciel : %s",err)
             self.status.set("Verification du logiciel impossible."); 
             if manual: messagebox.showwarning("Mises a jour",f"Verification impossible :\n{err}")
             return
@@ -174,7 +179,7 @@ class App(tk.Tk):
                 elif m[0]=="done": self.apply_update(m[1],m[2])
                 elif m[0]=="app": self.on_app_check(m[1],m[2],m[3])
                 elif m[0]=="appdl":
-                    if m[2]: messagebox.showerror("Mise a jour",m[2]); self.status.set("Echec de la mise a jour.")
+                    if m[2]: logging.error("Telechargement mise a jour : %s",m[2]); messagebox.showerror("Mise a jour",m[2]); self.status.set("Echec de la mise a jour.")
                     else: updater.run_installer(m[1]); self.destroy(); return
         except queue.Empty: pass
         self.after(300,self.poll)
@@ -317,6 +322,7 @@ class App(tk.Tk):
         b2,_=self.card(inner,"Super Loto","Statistiques du jeu choisi"); self.btn(b2,"Calculer",self.stats).pack(fill="x",pady=2)
         self.st=tk.Text(b2,height=18,bg=self.th["field"],fg=self.th["text"],font=("Consolas",9),relief="flat"); self.st.pack(fill="x")
         self.lbl(inner,f"Donnees utilisateur : {APP_DIR}",8,muted=True).pack(padx=16,pady=(8,0))
+        self.lbl(inner,f"Journal : {LOG_FILE}",8,muted=True).pack(padx=16)
         self.lbl(inner,"Jouer comporte des risques : endettement, isolement, dependance.",8,muted=True).pack(padx=16,pady=12)
 
     # ----- logique -----

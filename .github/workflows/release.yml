@@ -1,7 +1,8 @@
-name: Build & Release
+name: Build & Release (Windows + Android)
 
-# A chaque push sur main : tests -> numero de version automatique -> build .exe -> installateur -> Release GitHub.
-# Version : patch +1 par defaut ; ajoute [minor] ou [major] dans le message du commit pour changer.
+# A chaque push sur main : tests -> UN numero de version -> .exe + installateur Windows ET .apk Android -> Release GitHub.
+# Les deux applications portent exactement le meme numero de version.
+# Version : correctif +1 par defaut ; [minor] ou [major] dans le message du commit pour changer.
 on:
   push:
     branches: [main]
@@ -16,39 +17,47 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    runs-on: windows-latest
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
       - name: Tests
         run: python -m unittest discover -s tests -v
-
-      - name: Calcul du numero de version
-        shell: pwsh
+      - name: Numero de version
+        id: v
         run: |
           git fetch --tags
-          $last = git tag --list "v*" --sort=-v:refname | Select-Object -First 1
-          if (-not $last) {
-            $v = (Get-Content VERSION -Raw).Trim()
-          } else {
-            $p = $last.TrimStart("v").Split(".")
-            $maj = [int]$p[0]; $min = [int]$p[1]; $pat = [int]$p[2]
-            $msg = git log -1 --pretty=%B
-            if ($msg -match "\[major\]") { $maj++; $min = 0; $pat = 0 }
-            elseif ($msg -match "\[minor\]") { $min++; $pat = 0 }
-            else { $pat++ }
-            $v = "$maj.$min.$pat"
-          }
-          "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          Write-Host "Version : $v"
+          last=$(git tag --list 'v*' --sort=-v:refname | head -n1)
+          if [ -z "$last" ]; then
+            v=$(tr -d '\r\n ' < VERSION)
+          else
+            IFS=. read -r maj min pat <<< "${last#v}"
+            msg=$(git log -1 --pretty=%B)
+            if [[ "$msg" == *"[major]"* ]]; then maj=$((maj+1)); min=0; pat=0
+            elif [[ "$msg" == *"[minor]"* ]]; then min=$((min+1)); pat=0
+            else pat=$((pat+1)); fi
+            v="$maj.$min.$pat"
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Version : $v"
 
+  windows:
+    needs: version
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Ecrire version.py
         shell: pwsh
         run: |
@@ -56,29 +65,83 @@ jobs:
           __version__ = "$env:VERSION"
           REPO = "$env:GITHUB_REPOSITORY"
           "@ | Set-Content -Path src/version.py -Encoding utf8
-
       - name: Build .exe (PyInstaller)
         run: |
           python -m pip install --upgrade pip pyinstaller
           python -m PyInstaller --onefile --windowed --name LotoStats --paths src --add-data "data/donnees_loto.json;." src/main.py
-
       - name: Installateur (Inno Setup)
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:VERSION" installer\LotoStats.iss
-          Copy-Item "installer\Output\LotoStats-Setup-$env:VERSION.exe" "LotoStats-Setup-$env:VERSION.exe"
-          $h = (Get-FileHash "LotoStats-Setup-$env:VERSION.exe" -Algorithm SHA256).Hash.ToLower()
-          "$h  LotoStats-Setup-$env:VERSION.exe" | Set-Content "LotoStats-Setup-$env:VERSION.exe.sha256" -Encoding ascii
-          Compress-Archive -Path dist\LotoStats.exe -DestinationPath "LotoStats-portable-$env:VERSION.zip"
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item "installer\Output\LotoStats-Setup-$env:VERSION.exe" "out\LotoStats-Setup-$env:VERSION.exe"
+          $h = (Get-FileHash "out\LotoStats-Setup-$env:VERSION.exe" -Algorithm SHA256).Hash.ToLower()
+          "$h  LotoStats-Setup-$env:VERSION.exe" | Set-Content "out\LotoStats-Setup-$env:VERSION.exe.sha256" -Encoding ascii
+          Compress-Archive -Path dist\LotoStats.exe -DestinationPath "out\LotoStats-portable-$env:VERSION.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out/*
 
-      - name: Publier la Release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - name: Preparer (donnees + licences SDK)
         run: |
-          gh release create "v$env:VERSION" `
-            "LotoStats-Setup-$env:VERSION.exe" `
-            "LotoStats-Setup-$env:VERSION.exe.sha256" `
-            "LotoStats-portable-$env:VERSION.zip" `
-            --title "LotoStats $env:VERSION" --generate-notes --target "${{ github.sha }}"
+          mkdir -p android/app/src/main/assets
+          cp data/donnees_loto.json android/app/src/main/assets/
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Cle de signature
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Aucune cle de signature (secret ANDROID_KEYSTORE_B64) : APK signe avec la cle de debug, les mises a jour Android ne fonctionneront pas."
+          fi
+      - name: Build APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          IFS=. read -r MAJ MIN PAT <<< "$VERSION"
+          CODE=$((MAJ*10000+MIN*100+PAT))
+          gradle -p android assembleRelease -PappVersion="$VERSION" -PversionCodeNum="$CODE" -PgithubRepo="$GITHUB_REPOSITORY" --no-daemon
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk "out/LotoStats-$VERSION.apk"
+          (cd out && sha256sum "LotoStats-$VERSION.apk" > "LotoStats-$VERSION.apk.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: out/*
+
+  publish:
+    needs: [version, windows, android]
+    if: ${{ !cancelled() && needs.windows.result == 'success' }}
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Publier la Release
+        run: |
+          ls -la assets
+          gh release create "v$VERSION" assets/* --title "LotoStats $VERSION" --generate-notes --target "${{ github.sha }}"

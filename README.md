@@ -9,16 +9,36 @@ Double-clique sur **`INSTALLER_TOUT.bat`**. Le script :
 
 1. installe Git et GitHub CLI si besoin (winget) ;
 2. te connecte a GitHub (une seule validation dans le navigateur) ;
-3. cree le depot public et envoie le code ;
-4. suit la construction GitHub Actions (tests, version, `.exe`, installateur, Release) ;
-5. telecharge l'installateur et le lance : installation dans `C:\Program Files\LotoStats`.
+3. cree le depot public **LotoStat** et prepare le code ;
+4. cree la cle de signature Android (installe Java si besoin), l'enregistre comme secret GitHub et en garde une sauvegarde dans `Documents\LotoStats-cle-android` ;
+5. envoie le code : GitHub Actions construit Windows (`.exe` + installateur) et Android (`.apk`) puis publie une Release ;
+6. telecharge l'installateur Windows et le lance (`C:\Program Files\LotoStats`).
 
-Pour chaque changement ulterieur : **`PUBLIER.bat`** (commit, push, suivi de la construction, numero de version affiche).
+Pour chaque changement ulterieur : **`PUBLIER.bat`**.
+
+## Versions identiques Windows / Android
+
+Une seule numerotation `MAJEUR.MINEUR.CORRECTIF` calculee par le workflow ; elle est injectee dans l'appli Windows (`version.py`)
+et dans l'APK (`versionName`). Le `versionCode` Android vaut `MAJEUR*10000 + MINEUR*100 + CORRECTIF`.
+
+## Android
+
+- Scanne `QRCode_Android.png` (racine du projet) : il ouvre la derniere Release, ou tu telecharges l'APK.
+- Telecharge `LotoStats-X.Y.Z.apk` depuis l'onglet Releases (sur le telephone) et installe-le (autoriser les sources inconnues).
+- Au demarrage, l'appli interroge GitHub : si une version plus recente existe, elle demande « Mettre a jour / Plus tard ».
+- Les tirages de l'APK sont ceux integres a chaque release (le workflow quotidien publie une nouvelle version quand de nouveaux tirages sont disponibles).
+- Journal : `Android/data/fr.lotostats.app/files/lotostats.log`.
+- **Garde la cle** `Documents\LotoStats-cle-android` : une mise a jour Android n'est acceptee que si elle est signee avec la meme cle.
 
 ## Tirages FDJ automatiques
 
 Le workflow `data-update.yml` s'execute chaque jour : s'il trouve de nouveaux tirages, il met a jour
 `data/donnees_loto.json`, commit, et declenche une nouvelle version. Les logiciels installes la recoivent via leur mise a jour.
+
+## Journaux
+
+- Scripts : dossier `logs\` (un fichier par execution). En cas d'erreur, le chemin du journal est affiche.
+- Logiciel : `%APPDATA%\LotoStats\lotostats.log`.
 
 ## Mises a jour
 
