@@ -10,7 +10,11 @@ data class Draw(val jeu: String, val date: String, val numbers: List<Int>, val e
 data class Result(val best: List<Int>, val bc: Int, val n: Int, val fNums: Double, val fCh: Double)
 
 object Logic {
-    val JEUX = listOf("Loto", "Super Loto", "Grand Loto", "Grand Loto de Noel")
+    const val GROUPE_GRANDS = "Grands Lotos"
+    val JEUX = listOf("Loto", GROUPE_GRANDS)
+    private val GRANDS = setOf("Super Loto", "Grand Loto", "Grand Loto de Noel")
+    fun groupe(jeu: String): String = if (jeu in GRANDS) GROUPE_GRANDS else jeu
+    fun inSelection(sel: String, jeu: String): Boolean = sel == jeu || groupe(jeu) == sel
     private val JOURS = listOf("Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche")
     private val MOIS = listOf("janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre", "novembre", "decembre")
     const val COMBI = 19068840L
@@ -36,7 +40,7 @@ object Logic {
 
     /** Meme algorithme que la version Windows : historique du jeu strictement avant la date. */
     fun statResult(data: List<Draw>, jeu: String, dateIso: String): Result? {
-        val d = data.filter { it.jeu == jeu && it.format == "nouveau" && it.date < dateIso }.sortedBy { it.date }
+        val d = data.filter { inSelection(jeu, it.jeu) && it.format == "nouveau" && it.date < dateIso }.sortedBy { it.date }
         if (d.isEmpty()) return null
         val n = d.size
         val freq = DoubleArray(64)
@@ -63,6 +67,7 @@ object Logic {
         val pct = Math.round(abs(r.fNums - 1) * 100)
         return listOf(
             "$jeu - ${frDate(date)}",
+            if (jeu == GROUPE_GRANDS) "Regroupement : Super Loto + Grand Loto + Grand Loto de Noel" else null,
             "Base : ${r.n} tirages anterieurs (tout l'historique)",
             "",
             "Grille : " + r.best.joinToString(" - ") { "%02d".format(it) } + "  +  Chance ${r.bc}",
@@ -75,6 +80,6 @@ object Logic {
             "",
             "Cette grille est la plus frequente dans l'historique,",
             "pas une prediction : chaque tirage est independant."
-        ).joinToString("\n")
+        ).filterNotNull().joinToString("\n")
     }
 }

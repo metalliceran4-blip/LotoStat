@@ -40,6 +40,20 @@ Le workflow `data-update.yml` s'execute chaque jour : s'il trouve de nouveaux ti
 - Scripts : dossier `logs\` (un fichier par execution). En cas d'erreur, le chemin du journal est affiche.
 - Logiciel : `%APPDATA%\LotoStats\lotostats.log`.
 
+## Jeux
+
+- **Loto** : tirages 5 numeros + Chance.
+- **Grands Lotos** : Super Loto, Grand Loto et Grand Loto de Noel regroupes (memes regles 5 + Chance). Aucun tirage du Grand Loto de Noel n'est present dans les donnees pour l'instant ; l'echantillon regroupe reste petit (73 tirages), donc peu fiable.
+- Icone : `assets/icon.png` (source), `assets/lotostats.ico` (Windows), mipmaps Android.
+
+## Classement automatique des tirages
+
+A chaque mise a jour (et import manuel), chaque tirage est range par sa date (`logic.classer`) :
+
+- Grand Loto de Noel : tirage special des 24/25 decembre ;
+- Super Loto : vendredi 13 hors des jours Loto ; Grand Loto : autres tirages speciaux ;
+- Loto : tirages classiques du lundi, mercredi et samedi, meme un 25 decembre.
+
 ## Mises a jour
 
 - Chaque `git push` sur `main` publie une nouvelle version (1.0.0, 1.0.1, 1.0.2...).

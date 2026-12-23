@@ -2,6 +2,7 @@
 """Mise a jour des tirages depuis les archives officielles FDJ (sans tkinter)."""
 import csv, html, io, re, urllib.request, zipfile
 from datetime import datetime
+from logic import groupe, classer
 PAGES=["https://www.fdj.fr/jeux-de-tirage/loto/historique"]
 UA={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) LotoStats/1.0"}
 def _jeu_from_heading(h):
@@ -48,11 +49,21 @@ def parse_zip_bytes(data,jeu):
                 v=[(r.get(f"boule_{i}") or "").strip() for i in range(1,nb+1)]
                 e=(r.get(ek) or "").strip()
                 if all(x.isdigit() for x in v) and e.isdigit():
-                    rows.append({"jeu":jeu,"date":d,"numbers":[int(x) for x in v],"extra":int(e),"format":fmt})
+                    rows.append({"jeu":classer(jeu,d),"date":d,"numbers":[int(x) for x in v],"extra":int(e),"format":fmt})
     return rows
+def normaliser(rows):
+    """Range chaque tirage officiel dans sa bonne categorie (les grilles generees ne sont pas touchees)."""
+    out=[]
+    for r in rows:
+        if not r.get("genere"):
+            j=classer(r["jeu"],r["date"])
+            if j!=r["jeu"]: r=dict(r,jeu=j)
+        out.append(r)
+    return out
 def merge(existing,new_rows):
-    official={(r["jeu"],r["date"]) for r in new_rows if not r.get("genere")}
-    base=[r for r in existing if not (r.get("genere") and (r["jeu"],r["date"]) in official)]
+    existing=normaliser(existing); new_rows=normaliser(new_rows)
+    official={(groupe(r["jeu"]),r["date"]) for r in new_rows if not r.get("genere")}
+    base=[r for r in existing if not (r.get("genere") and (groupe(r["jeu"]),r["date"]) in official)]
     seen={(r["jeu"],r["date"],tuple(r["numbers"]),r["extra"]) for r in base}
     added=[]
     for r in new_rows:

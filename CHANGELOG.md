@@ -2,7 +2,19 @@
 
 Numerotation : `MAJEUR.MINEUR.CORRECTIF` (ex. 1.2.3). GitHub Actions attribue le numero automatiquement
 a chaque push sur `main` : correctif +1 par defaut, `[minor]` ou `[major]` dans le message de commit pour monter le mineur ou le majeur.
+Le fichier `VERSION` sert de plancher : la release prend le plus grand numero entre le calcul automatique et `VERSION`.
 Le detail de chaque release est genere automatiquement dans l'onglet Releases.
+
+## 1.3.1 - classement automatique des tirages par categorie
+- Un tirage recu de la FDJ est range selon sa date : un tirage special tombant un jour hors lundi/mercredi/samedi (ex. vendredi 25 decembre 2026) est classe Grand Loto de Noel, donc dans "Grands Lotos".
+- Un Loto classique qui tombe un 25 decembre (lundi, mercredi ou samedi) reste un Loto.
+- Donnees embarquees reclassees : les 8 tirages du 24/25 decembre des archives Grand Loto passent en Grand Loto de Noel.
+- Vendredi 13 hors archive Super Loto -> Super Loto ; autre tirage special -> Grand Loto.
+
+## 1.3.0 - icone + regroupement des grands tirages
+- Nouvelle icone (boules de loto) : application Windows (.exe, installateur, fenetre) et application Android.
+- Super Loto, Grand Loto et Grand Loto de Noel sont regroupes en un seul choix "Grands Lotos" (statistiques, tirage, resultats, historique) ; le Loto reste separe.
+- Une grille generee pour "Grands Lotos" est remplacee par le tirage officiel de l'un des trois jeux a la meme date.
 
 ## 1.2.0 - application Android (APK)
 - Nouvelle application Android (Kotlin) : tirage statistique par date (calendrier Android), facteur de chance, memes donnees et meme algorithme que Windows.

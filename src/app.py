@@ -6,11 +6,11 @@ from tkinter import filedialog, messagebox, ttk
 from collections import Counter
 from datetime import datetime, date
 import fdj_update as fu, updater, version
-from logic import COMBI, JOURS, MOIS, sp, stat_result, facteur_text, fr_date
+from logic import COMBI, JOURS, MOIS, sp, stat_result, facteur_text, fr_date, groupe, in_selection, GROUPE_GRANDS
 
 def resource_path(name):
     here=os.path.dirname(os.path.abspath(__file__))
-    for b in (getattr(sys,"_MEIPASS",None),here,os.path.join(here,"..","data")):
+    for b in (getattr(sys,"_MEIPASS",None),here,os.path.join(here,"..","data"),os.path.join(here,"..","assets")):
         if b and os.path.exists(os.path.join(b,name)): return os.path.join(b,name)
     return os.path.join(here,name)
 # Donnees utilisateur dans %APPDATA% : "C:\Program Files" n'est pas inscriptible sans droits admin
@@ -21,8 +21,9 @@ logging.basicConfig(filename=LOG_FILE,level=logging.INFO,format="%(asctime)s %(l
 logging.info("Demarrage LotoStats %s (depot=%s)",version.__version__,version.REPO)
 USER_FILE=os.path.join(APP_DIR,"donnees_loto_utilisateur.json")
 SET_FILE=os.path.join(APP_DIR,"reglages_loto.json")
-JEUX=["Loto","Super Loto","Grand Loto","Grand Loto de Noel"]
-JEU_COL={"Loto":"#00b9f1","Super Loto":"#7b2d8b","Grand Loto":"#f5a300","Grand Loto de Noel":"#d71920"}
+JEUX_FULL=["Loto","Super Loto","Grand Loto","Grand Loto de Noel"]
+JEUX=["Loto",GROUPE_GRANDS]   # Super Loto + Grand Loto + Grand Loto de Noel regroupes
+JEU_COL={"Grands Lotos":"#7b2d8b","Loto":"#00b9f1","Super Loto":"#7b2d8b","Grand Loto":"#f5a300","Grand Loto de Noel":"#d71920"}
 THEMES={
  "FDJ App":{"bg":"#f2f3f8","card":"#ffffff","top":"#262a85","text":"#1b1d4a","muted":"#6b6f99","chance":"#e63946","nav":"#ffffff","field":"#e6e8f4","accent":"#262a85"},
  "Nuit":{"bg":"#0b1020","card":"#161d33","top":"#1a2347","text":"#e5e7eb","muted":"#94a3b8","chance":"#ef4444","nav":"#111827","field":"#1f2937","accent":"#38bdf8"},
@@ -91,7 +92,7 @@ class App(tk.Tk):
         self.tn=tk.StringVar(value="FDJ App"); self.th=THEMES["FDJ App"]
         self.data,self.user=load_all(); self.settings=load_settings()
         t=date.today().strftime("%Y-%m-%d")
-        self.jeu=tk.StringVar(value="Loto"); self.fj=tk.StringVar(value="Tous les jeux"); self.fd=tk.StringVar()
+        self.jeu=tk.StringVar(value="Loto"); self.jeu_add=tk.StringVar(value="Loto"); self.fj=tk.StringVar(value="Tous les jeux"); self.fd=tk.StringVar()
         self.date=tk.StringVar(value=t); self.pdate=tk.StringVar(value=t); self.sdate=tk.StringVar(value=t)
         self.chance=tk.StringVar(); self.nums=[tk.StringVar() for _ in range(5)]
         self.second=tk.BooleanVar(value=False); self.cout2=tk.StringVar(value="0")
@@ -102,6 +103,8 @@ class App(tk.Tk):
         self.status=tk.StringVar(value="Pret."); self.q=queue.Queue(); self.busy=False
         self.tab="a"; self.balls=[]; self.anim=False; self.last=None; self.last_errs=[]; self.pending=None
         st=ttk.Style(self); st.theme_use("clam"); st.configure("Treeview",rowheight=26,borderwidth=0)
+        try: self.iconbitmap(resource_path("lotostats.ico"))
+        except Exception: pass
         self.build(); self.after(300,self.poll)
         if self.auto.get(): self.after(1200,self.update_online)
         if self.auto_app.get(): self.after(2500,lambda:self.check_app(False))
@@ -130,6 +133,7 @@ class App(tk.Tk):
         for p in paths:
             try:
                 name=os.path.basename(p).lower(); j=self.jeu.get()
+                if j==GROUPE_GRANDS: j="Grand Loto"
                 if "super" in name: j="Super Loto"
                 elif "grand" in name and "noel" in name: j="Grand Loto de Noel"
                 elif "grand" in name: j="Grand Loto"
@@ -238,9 +242,9 @@ class App(tk.Tk):
         tk.Label(head,text=jeu.upper(),bg=col,fg="white",font=("Segoe UI",12,"bold italic")).pack(side="left",padx=12,pady=6)
         tk.Label(head,text=txt,bg=col,fg="white",font=("Segoe UI",9,"bold")).pack(side="right",padx=12)
         body=tk.Frame(wrap,bg=self.th["card"],padx=12,pady=12); body.pack(fill="x"); return body,col
-    def jeu_choice(self,p):
+    def jeu_choice(self,p,var=None,values=None):
         r=tk.Frame(p,bg=self.th["card"]); r.pack(fill="x")
-        for j in JEUX: self.radio(r,j,self.jeu,j).pack(side="left",padx=4)
+        for j in (values or JEUX): self.radio(r,j,var or self.jeu,j).pack(side="left",padx=4)
 
     # ----- pages -----
     def p_tirage(self):
@@ -283,12 +287,13 @@ class App(tk.Tk):
         inner=self.scroll_body(); self.lbl(inner,"Résultats",18,True).pack(anchor="w",padx=16,pady=(12,0))
         self.lbl(inner,f"Derniere mise a jour des tirages : {self.settings.get('derniere_maj') or 'jamais'}",9,muted=True).pack(anchor="w",padx=16)
         for jeu in JEUX:
-            rows=[d for d in self.data if d["jeu"]==jeu and not d.get("genere")]
+            rows=[d for d in self.data if in_selection(jeu,d["jeu"]) and not d.get("genere")]
             if not rows:
                 body,col=self.card(inner,jeu,"aucune donnee"); self.lbl(body,"Aucun tirage enregistre.",10,muted=True,bg=self.th["card"]).pack(anchor="w"); continue
-            last=max(rows,key=lambda r:r["date"]); body,col=self.card(inner,jeu,fr_date(last["date"]))
+            last=max(rows,key=lambda r:r["date"])
+            body,col=self.card(inner,jeu,fr_date(last["date"])+("" if last["jeu"]==jeu else f" - {last['jeu']}"))
             self.balls_row(body,last["numbers"],last["extra"] if last["format"]=="nouveau" else None,col).pack(anchor="w")
-            self.lbl(body,f"{len(rows)} tirages dans l'historique",9,muted=True,bg=self.th["card"]).pack(anchor="w",pady=(8,0))
+            self.lbl(body,f"{len(rows)} tirages dans l'historique"+(" (Super Loto + Grand Loto + Grand Loto de Noel)" if jeu==GROUPE_GRANDS else ""),9,muted=True,bg=self.th["card"]).pack(anchor="w",pady=(8,0))
         self.lbl(inner,"Jouer comporte des risques : endettement, isolement, dependance. Appel 09 74 75 13 13 (non surtaxe).",8,muted=True).pack(padx=16,pady=14)
     def p_hist(self):
         f=tk.Frame(self.body,bg=self.th["bg"],padx=12,pady=10); f.pack(fill="both",expand=True); self.lbl(f,"Historique",18,True).pack(anchor="w")
@@ -313,13 +318,13 @@ class App(tk.Tk):
         self.btn(body0,"⟳ Mettre a jour les tirages (archives FDJ)",self.update_online).pack(fill="x",pady=2)
         self.btn(body0,"Importer une archive ZIP/CSV FDJ",self.import_zip,"#667085").pack(fill="x",pady=2)
         self.btn(body0,"Voir les details des erreurs",lambda:messagebox.showinfo("Details","\n".join(self.last_errs) if self.last_errs else "Aucune erreur."),"#667085").pack(fill="x",pady=2)
-        body,_=self.card(inner,"Loto","Ajouter un tirage"); self.jeu_choice(body)
+        body,_=self.card(inner,"Loto","Ajouter un tirage"); self.jeu_choice(body,self.jeu_add,JEUX_FULL)
         r2=tk.Frame(body,bg=self.th["card"]); r2.pack(fill="x",pady=6); self.datefield(r2,self.date).pack(side="left")
         r3=tk.Frame(body,bg=self.th["card"]); r3.pack(fill="x",pady=4)
         for v in self.nums: self.ent(r3,v,3).pack(side="left",padx=2)
         tk.Label(r3,text="+",bg=self.th["card"],fg=self.th["muted"]).pack(side="left"); self.ent(r3,self.chance,3).pack(side="left",padx=2)
         self.btn(body,"Ajouter le tirage",self.add).pack(fill="x",pady=2); self.btn(body,"Exporter CSV",self.export,"#667085").pack(fill="x",pady=2)
-        b2,_=self.card(inner,"Super Loto","Statistiques du jeu choisi"); self.btn(b2,"Calculer",self.stats).pack(fill="x",pady=2)
+        b2,_=self.card(inner,GROUPE_GRANDS,"Statistiques du jeu choisi"); self.jeu_choice(b2); self.btn(b2,"Calculer",self.stats).pack(fill="x",pady=2)
         self.st=tk.Text(b2,height=18,bg=self.th["field"],fg=self.th["text"],font=("Consolas",9),relief="flat"); self.st.pack(fill="x")
         self.lbl(inner,f"Donnees utilisateur : {APP_DIR}",8,muted=True).pack(padx=16,pady=(8,0))
         self.lbl(inner,f"Journal : {LOG_FILE}",8,muted=True).pack(padx=16)
@@ -330,7 +335,7 @@ class App(tk.Tk):
         try: datetime.strptime(s,"%Y-%m-%d"); return True
         except Exception: messagebox.showerror("Erreur","Date invalide. Utilise le calendrier ou le format AAAA-MM-JJ."); return False
     def result_text(self,jeu,d,r):
-        return "\n".join([f"{jeu} - {fr_date(d)}",f"Base : {r['n']} tirages anterieurs (tout l'historique)","","Grille : "+" - ".join(f"{x:02d}" for x in r["best"])+f"  +  Chance {r['bc']}",""]+facteur_text(r)+["","Cette grille est la plus frequente dans l'historique,","pas une prediction : chaque tirage est independant."])
+        return "\n".join([f"{jeu} - {fr_date(d)}"]+(["Regroupement : Super Loto + Grand Loto + Grand Loto de Noel"] if jeu==GROUPE_GRANDS else [])+[f"Base : {r['n']} tirages anterieurs (tout l'historique)","","Grille : "+" - ".join(f"{x:02d}" for x in r["best"])+f"  +  Chance {r['bc']}",""]+facteur_text(r)+["","Cette grille est la plus frequente dans l'historique,","pas une prediction : chaque tirage est independant."])
     def launch(self):
         d=self.sdate.get().strip()
         if not self.valid_date(d): return
@@ -351,9 +356,9 @@ class App(tk.Tk):
         if not self.last: messagebox.showinfo("Info","Lance d'abord un tirage."); return
         self.insert_grid(self.last["jeu"],self.last["date"],self.last["r"])
     def insert_grid(self,jeu,d,r):
-        if any(t["jeu"]==jeu and t["date"]==d for t in self.data):
+        if any(groupe(t["jeu"])==groupe(jeu) and t["date"]==d for t in self.data):
             if not messagebox.askyesno("Remplacer ?",f"Un tirage {jeu} existe deja au {d}. Le remplacer par cette grille ?"): return
-            self.data=[t for t in self.data if not(t["jeu"]==jeu and t["date"]==d)]; self.user=[t for t in self.user if not(t["jeu"]==jeu and t["date"]==d)]
+            self.data=[t for t in self.data if not(groupe(t["jeu"])==groupe(jeu) and t["date"]==d)]; self.user=[t for t in self.user if not(groupe(t["jeu"])==groupe(jeu) and t["date"]==d)]
         rec={"jeu":jeu,"date":d,"numbers":r["best"],"extra":r["bc"],"format":"nouveau","genere":True}
         self.data.append(rec); self.user.append(rec); save_user(self.user); self.data.sort(key=lambda x:(x["date"],x["jeu"]))
         messagebox.showinfo("Ajoute",f"{jeu} - {fr_date(d)}\n"+" - ".join(f"{x:02d}" for x in r["best"])+f"  +  {r['bc']}\n(remplace par le tirage officiel a la prochaine mise a jour)")
@@ -409,7 +414,7 @@ class App(tk.Tk):
         self.draw(self.balls); self.after(25,self.animate)
     def fill_tree(self):
         self.tree.delete(*self.tree.get_children()); rows=self.data
-        if self.fj.get()!="Tous les jeux": rows=[r for r in rows if r["jeu"]==self.fj.get()]
+        if self.fj.get()!="Tous les jeux": rows=[r for r in rows if in_selection(self.fj.get(),r["jeu"])]
         if self.fd.get().strip(): rows=[r for r in rows if r["date"]==self.fd.get().strip()]
         for t in reversed(rows): self.tree.insert("","end",values=(t["date"],t["jeu"]+(" *" if t.get("genere") else "")," ".join(f"{n:02d}" for n in t["numbers"]),t["extra"]))
         self.cnt.config(text=f"{len(rows)} tirage(s)  (* = grille generee)")
@@ -420,11 +425,11 @@ class App(tk.Tk):
             nums=sorted(set(int(v.get()) for v in self.nums)); ch=int(self.chance.get())
             if len(nums)!=5 or not all(1<=n<=49 for n in nums): raise ValueError("5 numeros uniques entre 1 et 49.")
             if not 1<=ch<=10: raise ValueError("Numero Chance entre 1 et 10.")
-            r={"jeu":self.jeu.get(),"date":d,"numbers":nums,"extra":ch,"format":"nouveau"}
+            r={"jeu":self.jeu_add.get(),"date":d,"numbers":nums,"extra":ch,"format":"nouveau"}
             self.data,_=fu.merge(self.data,[r]); self.user,_=fu.merge(self.user,[r]); save_user(self.user); messagebox.showinfo("Ajoute",f"Tirage ajoute : {d}")
         except Exception as e: messagebox.showerror("Erreur",str(e))
     def stats(self):
-        d=[x for x in self.data if x["jeu"]==self.jeu.get() and x["format"]=="nouveau"]; self.st.delete("1.0","end")
+        d=[x for x in self.data if in_selection(self.jeu.get(),x["jeu"]) and x["format"]=="nouveau"]; self.st.delete("1.0","end")
         if not d: self.st.insert("1.0","Aucun tirage au format actuel pour ce jeu."); return
         fr=Counter(); last={}
         for i,t in enumerate(d):

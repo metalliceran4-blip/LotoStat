@@ -45,6 +45,8 @@ jobs:
             else pat=$((pat+1)); fi
             v="$maj.$min.$pat"
           fi
+          floor=$(tr -d '\r\n ' < VERSION)
+          v=$(printf '%s\n%s\n' "$v" "$floor" | sort -V | tail -n1)
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "Version : $v"
 
@@ -68,7 +70,7 @@ jobs:
       - name: Build .exe (PyInstaller)
         run: |
           python -m pip install --upgrade pip pyinstaller
-          python -m PyInstaller --onefile --windowed --name LotoStats --paths src --add-data "data/donnees_loto.json;." src/main.py
+          python -m PyInstaller --onefile --windowed --name LotoStats --icon assets/lotostats.ico --paths src --add-data "data/donnees_loto.json;." --add-data "assets/lotostats.ico;." src/main.py
       - name: Installateur (Inno Setup)
         shell: pwsh
         run: |

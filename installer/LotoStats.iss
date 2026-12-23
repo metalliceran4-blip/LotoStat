@@ -21,6 +21,7 @@ SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
 UninstallDisplayIcon={app}\LotoStats.exe
+SetupIconFile=..\assets\lotostats.ico
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
