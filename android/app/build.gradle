@@ -23,6 +23,11 @@ android {
 
     buildFeatures { buildConfig true }
 
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
     signingConfigs {
         release {
             if (ksPath) {

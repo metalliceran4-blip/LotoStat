@@ -1,6 +1,7 @@
 ﻿# Installation automatique complete - journal : logs\bootstrap_AAAAMMJJ_HHMMSS.log
 Set-Location (Split-Path -Parent $PSScriptRoot)
 New-Item -ItemType Directory -Force logs | Out-Null
+. (Join-Path $PSScriptRoot "journal.ps1")
 $log = Join-Path "logs" ("bootstrap_{0}.log" -f (Get-Date -Format "yyyyMMdd_HHmmss"))
 Start-Transcript -Path $log -Force | Out-Null
 $ErrorActionPreference = "Continue"   # les messages d'information de git/gh (stderr) ne doivent pas arreter le script
@@ -32,6 +33,7 @@ try {
   Write-Host "=== 2/6 Connexion GitHub (une seule fois, dans le navigateur) ==="
   if (-not (Ok { gh auth status })) { gh auth login --web --git-protocol https --scopes "repo,workflow"; Check "Connexion GitHub" }
   gh auth setup-git
+  Ensure-WorkflowScope
   $login = (gh api user --jq .login).Trim(); Check "Lecture du compte GitHub"
   if (-not (git config user.name))  { git config --global user.name  $login }
   if (-not (git config user.email)) { git config --global user.email "$login@users.noreply.github.com" }
@@ -78,11 +80,18 @@ try {
   } else { Write-Host "Cle Android deja enregistree." }
 
   Write-Host "=== 5/6 Construction automatique (Windows + Android) ==="
-  git push -u origin main; Check "git push"
+  Push-Initial
   Start-Sleep -Seconds 12
   $id = (gh run list --workflow release.yml --limit 1 --json databaseId --jq ".[0].databaseId" | Out-String).Trim()
   if (-not $id) { throw "Aucune construction trouvee : verifie l'onglet Actions du depot." }
-  gh run watch $id --exit-status; Check "Construction GitHub Actions (voir l'onglet Actions)"
+  gh run watch $id --exit-status
+  if ($LASTEXITCODE -ne 0) {
+    $ci = Join-Path "logs" ("ci_{0}.log" -f (Get-Date -Format "yyyyMMdd_HHmmss"))
+    gh run view $id 2>&1 | Out-File $ci -Encoding utf8
+    gh run view $id --log-failed 2>&1 | Out-File $ci -Append -Encoding utf8
+    Write-Host "Journal de l'echec : $((Resolve-Path $ci).Path)" -ForegroundColor Yellow
+  }
+  Check "Construction GitHub Actions (journal ci_*.log dans logs)"
 
   Write-Host "=== 6/6 Installation Windows ==="
   $dir = Join-Path $env:TEMP "lotostats"; New-Item -ItemType Directory -Force $dir | Out-Null
@@ -102,4 +111,4 @@ catch {
   Write-Host "ERREUR : $($_.Exception.Message)" -ForegroundColor Red
   Write-Host "Journal complet : $((Resolve-Path $log).Path)  (envoie-moi ce fichier)" -ForegroundColor Yellow
 }
-finally { Stop-Transcript | Out-Null }
+finally { Stop-Transcript | Out-Null; Write-ErrorSummary $log }

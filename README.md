@@ -37,6 +37,10 @@ Le workflow `data-update.yml` s'execute chaque jour : s'il trouve de nouveaux ti
 
 ## Journaux
 
+- **`erreurs.txt`** (a la racine du projet) : fichier texte a m'envoyer en cas de probleme (resume des erreurs, recree a chaque script).
+
+- Erreur de compilation locale : `build_local.bat` ecrit `logs\build_*.log`. Erreur sur GitHub : `RECUPERER_LOG.bat` ecrit `logs\ci_*.log`.
+
 - Scripts : dossier `logs\` (un fichier par execution). En cas d'erreur, le chemin du journal est affiche.
 - Logiciel : `%APPDATA%\LotoStats\lotostats.log`.
 

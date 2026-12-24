@@ -17,7 +17,7 @@ def resource_path(name):
 APP_DIR=os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"),"LotoStats")
 os.makedirs(APP_DIR,exist_ok=True)
 LOG_FILE=os.path.join(APP_DIR,"lotostats.log")
-logging.basicConfig(filename=LOG_FILE,level=logging.INFO,format="%(asctime)s %(levelname)s %(message)s",encoding="utf-8")
+logging.basicConfig(level=logging.INFO,format="%(asctime)s %(levelname)s %(message)s",handlers=[logging.FileHandler(LOG_FILE,encoding="utf-8")])
 logging.info("Demarrage LotoStats %s (depot=%s)",version.__version__,version.REPO)
 USER_FILE=os.path.join(APP_DIR,"donnees_loto_utilisateur.json")
 SET_FILE=os.path.join(APP_DIR,"reglages_loto.json")
@@ -317,6 +317,7 @@ class App(tk.Tk):
         self.lbl(b0,f"Depot : {version.REPO or '(non configure - version de developpement)'}",9,muted=True,bg=self.th["card"]).pack(anchor="w",pady=2)
         self.check(b0,"Verifier les mises a jour du logiciel au demarrage",self.auto_app,self.toggle_auto).pack(anchor="w")
         self.btn(b0,"Rechercher une mise a jour du logiciel",lambda:self.check_app(True)).pack(fill="x",pady=4)
+        self.btn(b0,"Ouvrir le journal des erreurs (lotostats.log)",self.open_log,"#667085").pack(fill="x",pady=2)
         body0,_=self.card(inner,"Loto","Mise a jour des tirages")
         self.check(body0,"Mise a jour automatique des tirages au demarrage",self.auto,self.toggle_auto).pack(anchor="w")
         self.lbl(body0,f"Derniere mise a jour : {self.settings.get('derniere_maj') or 'jamais'}",9,muted=True,bg=self.th["card"]).pack(anchor="w",pady=4)
@@ -389,6 +390,9 @@ class App(tk.Tk):
             except Exception as e: r=None; logging.exception("backtest")
             self.q.put(("bt",jeu,r))
         threading.Thread(target=work,daemon=True).start()
+    def open_log(self):
+        try: os.startfile(LOG_FILE)
+        except Exception as e: messagebox.showinfo("Journal",f"Fichier : {LOG_FILE}\n({e})")
     def show_backtest(self,jeu,r):
         try:
             self.bt.delete("1.0","end")

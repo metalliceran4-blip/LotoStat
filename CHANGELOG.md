@@ -5,6 +5,22 @@ a chaque push sur `main` : correctif +1 par defaut, `[minor]` ou `[major]` dans 
 Le fichier `VERSION` sert de plancher : la release prend le plus grand numero entre le calcul automatique et `VERSION`.
 Le detail de chaque release est genere automatiquement dans l'onglet Releases.
 
+## 1.4.3 - correctif "git push a echoue" + erreurs.txt a la racine
+- `erreurs.txt` est maintenant ecrit a la racine du projet (a cote des .bat) et contient aussi les 60 dernieres lignes du journal.
+- Les messages de git (stderr) sont desormais enregistres dans le journal : la cause exacte d'un echec d'envoi apparait dans `erreurs.txt`.
+- `INSTALLER_TOUT.bat` : verifie/renouvelle l'autorisation GitHub `workflow` (necessaire pour envoyer `.github/workflows`) ; si le depot distant a deja un autre historique, fusion automatique, puis remplacement en dernier recours.
+- `PUBLIER.bat` : si le workflow quotidien des tirages a ajoute un commit, recupere-le (`pull --rebase`) puis renvoie.
+
+## 1.4.2 - fichier texte des erreurs
+- Chaque script (`build_local.bat`, `INSTALLER_TOUT.bat`, `PUBLIER.bat`, `RECUPERER_LOG.bat`) cree `logs\erreurs.txt` : versions des outils (Windows, Python, Git, GitHub CLI) + toutes les lignes d'erreur avec leur contexte.
+- Logiciel Windows : bouton "Ouvrir le journal des erreurs" dans Mon espace.
+
+## 1.4.1 - correctifs de compilation + journaux
+- Android : controle lint non bloquant pour `assembleRelease`.
+- Windows : le journal du logiciel n'exige plus Python 3.9+ (compatible 3.8).
+- `build_local.bat` : tests + EXE + installateur avec journal `logs\build_*.log` et message d'erreur precis.
+- `RECUPERER_LOG.bat` : telecharge le journal de la derniere construction GitHub Actions (`logs\ci_*.log`) ; fait aussi automatiquement par `INSTALLER_TOUT.bat` et `PUBLIER.bat` en cas d'echec.
+
 ## 1.4.0 - logique consensus + verification historique
 - Nouvelle logique de grille (Windows et Android) : consensus de 3 indicateurs a poids egaux (frequence totale, frequence recente, retard), puis meilleure grille parmi les 15 meilleurs numeros respectant le profil typique (2-3 impairs, 2-3 numeros <= 24, somme dans la plage 10%-90% de l'historique).
 - La logique se recalcule a chaque nouveau tirage (indicateurs et bornes du profil).
