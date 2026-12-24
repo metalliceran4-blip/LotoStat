@@ -46,6 +46,15 @@ Le workflow `data-update.yml` s'execute chaque jour : s'il trouve de nouveaux ti
 - **Grands Lotos** : Super Loto, Grand Loto et Grand Loto de Noel regroupes (memes regles 5 + Chance). Aucun tirage du Grand Loto de Noel n'est present dans les donnees pour l'instant ; l'echantillon regroupe reste petit (73 tirages), donc peu fiable.
 - Icone : `assets/icon.png` (source), `assets/lotostats.ico` (Windows), mipmaps Android.
 
+## Logique de la grille
+
+1. Trois indicateurs par numero : frequence sur tout l'historique, frequence recente (poids 0,995 par tirage), retard (tirages depuis la derniere sortie), chacun normalise (z-score) puis moyenne a poids egaux.
+2. Parmi les 15 meilleurs numeros, on retient la combinaison de 5 au meilleur score respectant le profil typique : 2-3 impairs, 2-3 numeros <= 24, somme entre le 10e et le 90e percentile des sommes historiques.
+3. Numero Chance : meme consensus sur les 10 valeurs.
+4. L'historique utilise est strictement anterieur a la date choisie ; tout est recalcule a chaque nouveau tirage.
+
+Aucune de ces logiques ne predit un tirage : l'ecran "Verification historique" le montre.
+
 ## Classement automatique des tirages
 
 A chaque mise a jour (et import manuel), chaque tirage est range par sa date (`logic.classer`) :

@@ -6,7 +6,7 @@ from tkinter import filedialog, messagebox, ttk
 from collections import Counter
 from datetime import datetime, date
 import fdj_update as fu, updater, version
-from logic import COMBI, JOURS, MOIS, sp, stat_result, facteur_text, fr_date, groupe, in_selection, GROUPE_GRANDS
+from logic import backtest, COMBI, JOURS, MOIS, sp, stat_result, facteur_text, fr_date, groupe, in_selection, GROUPE_GRANDS
 
 def resource_path(name):
     here=os.path.dirname(os.path.abspath(__file__))
@@ -182,6 +182,7 @@ class App(tk.Tk):
                 if m[0]=="log": self.status.set(m[1])
                 elif m[0]=="done": self.apply_update(m[1],m[2])
                 elif m[0]=="app": self.on_app_check(m[1],m[2],m[3])
+                elif m[0]=="bt": self.show_backtest(m[1],m[2])
                 elif m[0]=="appdl":
                     if m[2]: logging.error("Telechargement mise a jour : %s",m[2]); messagebox.showerror("Mise a jour",m[2]); self.status.set("Echec de la mise a jour.")
                     else: updater.run_installer(m[1]); self.destroy(); return
@@ -250,7 +251,7 @@ class App(tk.Tk):
     def p_tirage(self):
         inner=self.scroll_body()
         self.lbl(inner,"Tirage statistique",18,True).pack(anchor="w",padx=16,pady=(12,0))
-        self.lbl(inner,"Un seul tirage : la grille la mieux notee sur tout l'historique avant la date choisie.",9,muted=True).pack(anchor="w",padx=16)
+        self.lbl(inner,"Logique consensus : frequence + recence + retard, profil typique. Se recalcule a chaque nouveau tirage.",9,muted=True).pack(anchor="w",padx=16)
         body,col=self.card(inner,self.jeu.get(),"Machine de tirage"); self.jeu_choice(body)
         r=tk.Frame(body,bg=self.th["card"]); r.pack(fill="x",pady=8)
         self.lbl(r,"Date du tirage :",bg=self.th["card"]).pack(side="left",padx=(0,6)); self.datefield(r,self.sdate).pack(side="left")
@@ -268,6 +269,10 @@ class App(tk.Tk):
         self.btn(body,"Ajouter cette grille au tirage choisi",self.add_best,"#00953b").pack(fill="x",pady=2)
         self.pbox=tk.Frame(body,bg=self.th["card"]); self.pbox.pack(fill="x",pady=6)
         self.pt=tk.Text(body,height=16,bg=self.th["field"],fg=self.th["text"],font=("Consolas",9),relief="flat"); self.pt.pack(fill="x")
+        bv,_=self.card(inner,"Loto","Verification historique")
+        self.lbl(bv,"Compare la logique au hasard sur les tirages passes (grille calculee avec le seul passe).",9,muted=True,bg=self.th["card"]).pack(anchor="w")
+        self.btn(bv,"Lancer la verification (jeu choisi)",self.run_backtest).pack(fill="x",pady=4)
+        self.bt=tk.Text(bv,height=8,bg=self.th["field"],fg=self.th["text"],font=("Consolas",9),relief="flat"); self.bt.pack(fill="x")
         body2,_=self.card(inner,"Grand Loto de Noel","Option 2nd tirage")
         self.check(body2,"Activer 2nd tirage",self.second,self.conseil).pack(anchor="w")
         r3=tk.Frame(body2,bg=self.th["card"]); r3.pack(fill="x",pady=4)
@@ -335,7 +340,7 @@ class App(tk.Tk):
         try: datetime.strptime(s,"%Y-%m-%d"); return True
         except Exception: messagebox.showerror("Erreur","Date invalide. Utilise le calendrier ou le format AAAA-MM-JJ."); return False
     def result_text(self,jeu,d,r):
-        return "\n".join([f"{jeu} - {fr_date(d)}"]+(["Regroupement : Super Loto + Grand Loto + Grand Loto de Noel"] if jeu==GROUPE_GRANDS else [])+[f"Base : {r['n']} tirages anterieurs (tout l'historique)","","Grille : "+" - ".join(f"{x:02d}" for x in r["best"])+f"  +  Chance {r['bc']}",""]+facteur_text(r)+["","Cette grille est la plus frequente dans l'historique,","pas une prediction : chaque tirage est independant."])
+        return "\n".join([f"{jeu} - {fr_date(d)}"]+(["Regroupement : Super Loto + Grand Loto + Grand Loto de Noel"] if jeu==GROUPE_GRANDS else [])+[f"Base : {r['n']} tirages anterieurs (tout l'historique)","","Grille : "+" - ".join(f"{x:02d}" for x in r["best"])+f"  +  Chance {r['bc']}",""]+facteur_text(r)+["","Logique : consensus de 3 indicateurs (frequence totale, frequence recente,","retard) + profil typique. Ce n'est pas une prediction :","chaque tirage est independant."])
     def launch(self):
         d=self.sdate.get().strip()
         if not self.valid_date(d): return
@@ -369,7 +374,7 @@ class App(tk.Tk):
         self.pt.delete("1.0","end"); r=stat_result(self.data,self.jeu.get(),d)
         if not r: self.pt.insert("1.0",f"Aucun tirage au format actuel avant le {d} pour {self.jeu.get()}."); return
         self.balls_row(self.pbox,r["best"],r["bc"],JEU_COL[self.jeu.get()]).pack(anchor="w")
-        L=[self.result_text(self.jeu.get(),d,r),"","Top 10 numeros :"]+[f"  {x:02d} : score {r['sc'][x]:.4f}" for x in sorted(range(1,50),key=lambda x:(r["sc"][x],-x),reverse=True)[:10]]
+        L=[self.result_text(self.jeu.get(),d,r),"","Top 10 numeros :"]+[f"  {x:02d} : score {r['sc'][x]:+.2f}" for x in sorted(range(1,50),key=lambda x:(r["sc"][x],-x),reverse=True)[:10]]
         self.pt.insert("1.0","\n".join(L))
     def add_best(self):
         d=self.pdate.get().strip()
@@ -377,6 +382,19 @@ class App(tk.Tk):
         r=stat_result(self.data,self.jeu.get(),d)
         if not r: messagebox.showerror("Erreur","Aucun tirage anterieur pour ce jeu."); return
         self.insert_grid(self.jeu.get(),d,r); self.proba()
+    def run_backtest(self):
+        jeu=self.jeu.get(); self.bt.delete("1.0","end"); self.bt.insert("1.0","Calcul en cours (10 a 20 secondes)...")
+        def work():
+            try: r=backtest(self.data,jeu,pas=2)
+            except Exception as e: r=None; logging.exception("backtest")
+            self.q.put(("bt",jeu,r))
+        threading.Thread(target=work,daemon=True).start()
+    def show_backtest(self,jeu,r):
+        try:
+            self.bt.delete("1.0","end")
+            if not r: self.bt.insert("1.0","Pas assez de tirages pour ce jeu."); return
+            self.bt.insert("1.0","\n".join([f"{jeu} - {r['n']} tirages testes (1 sur 2 depuis nov. 2019)","",f"Bons numeros par tirage : {r['moyenne']:.3f}",f"Attendu au hasard       : {r['attendu']:.3f}",f"Numero Chance trouve     : {r['chance']*100:.1f}% (hasard : 10%)",f"Ecart : {r['z']:+.2f} ecart-type","","Entre -2 et +2 : indiscernable du hasard." if abs(r['z'])<2 else "Ecart notable : a verifier sur un autre echantillon."]))
+        except Exception: pass
     def conseil(self):
         try: ex=float(self.cout2.get().replace(",",".")) if self.second.get() else 0.0
         except Exception: ex=0.0

@@ -93,7 +93,7 @@ class MainActivity : Activity() {
             setTypeface(null, Typeface.BOLD)
         })
         body.addView(TextView(this).apply {
-            text = "Un seul tirage : la grille la mieux notee sur tout l'historique avant la date choisie."
+            text = "Logique consensus : frequence + recence + retard, profil typique. Se recalcule a chaque nouveau tirage."
             setTextColor(Color.parseColor("#6b6f99"))
         })
 

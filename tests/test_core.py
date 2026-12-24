@@ -1,7 +1,7 @@
 import json, os, sys, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 import updater, fdj_update as fu
-from logic import stat_result, facteur_text, groupe, in_selection, classer
+from logic import backtest, stat_result, facteur_text, groupe, in_selection, classer
 
 DATA = json.load(open(os.path.join(os.path.dirname(__file__), "..", "data", "donnees_loto.json"), encoding="utf-8"))
 
@@ -23,6 +23,13 @@ class TestLogic(unittest.TestCase):
         r = stat_result(DATA, "Loto", "2026-12-06")
         self.assertEqual(len(set(r["best"])), 5); self.assertTrue(all(1 <= x <= 49 for x in r["best"])); self.assertTrue(1 <= r["bc"] <= 10)
         self.assertIn("x1.00", "\n".join(facteur_text(r)))
+    def test_profil_et_determinisme(self):
+        r = stat_result(DATA, "Loto", "2026-12-24"); r2 = stat_result(DATA, "Loto", "2026-12-24")
+        self.assertEqual(r["best"], r2["best"])
+        self.assertIn(r["impairs"], (2, 3)); self.assertIn(r["bas"], (2, 3)); self.assertTrue(r["lo"] <= r["somme"] <= r["hi"])
+    def test_backtest(self):
+        b = backtest(DATA, "Loto", depuis="2024-01-01", pas=10)
+        self.assertGreater(b["n"], 10); self.assertLess(abs(b["z"]), 5)
     def test_no_lookahead(self):
         extra = DATA + [{"jeu": "Loto", "date": "2026-12-06", "numbers": [1, 2, 3, 4, 5], "extra": 1, "format": "nouveau"}]
         self.assertEqual(stat_result(DATA, "Loto", "2026-12-06")["best"], stat_result(extra, "Loto", "2026-12-06")["best"])

@@ -5,6 +5,12 @@ a chaque push sur `main` : correctif +1 par defaut, `[minor]` ou `[major]` dans 
 Le fichier `VERSION` sert de plancher : la release prend le plus grand numero entre le calcul automatique et `VERSION`.
 Le detail de chaque release est genere automatiquement dans l'onglet Releases.
 
+## 1.4.0 - logique consensus + verification historique
+- Nouvelle logique de grille (Windows et Android) : consensus de 3 indicateurs a poids egaux (frequence totale, frequence recente, retard), puis meilleure grille parmi les 15 meilleurs numeros respectant le profil typique (2-3 impairs, 2-3 numeros <= 24, somme dans la plage 10%-90% de l'historique).
+- La logique se recalcule a chaque nouveau tirage (indicateurs et bornes du profil).
+- Affichage du profil de la grille et de la part des tirages historiques ayant ce profil.
+- Windows : nouvel ecran "Verification historique" (onglet Analyse) comparant la logique au hasard.
+
 ## 1.3.1 - classement automatique des tirages par categorie
 - Un tirage recu de la FDJ est range selon sa date : un tirage special tombant un jour hors lundi/mercredi/samedi (ex. vendredi 25 decembre 2026) est classe Grand Loto de Noel, donc dans "Grands Lotos".
 - Un Loto classique qui tombe un 25 decembre (lundi, mercredi ou samedi) reste un Loto.
